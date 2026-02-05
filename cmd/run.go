@@ -8,7 +8,9 @@ import (
 	"github.com/njnygaard/cruddy/internal/collection"
 	"github.com/njnygaard/cruddy/internal/config"
 	"github.com/njnygaard/cruddy/internal/extractor"
+	"github.com/njnygaard/cruddy/internal/output"
 	"github.com/njnygaard/cruddy/internal/runner"
+	"github.com/njnygaard/cruddy/internal/terminal"
 	"github.com/njnygaard/cruddy/internal/variable"
 	"github.com/spf13/cobra"
 )
@@ -84,9 +86,15 @@ func runRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	isTTY := terminal.IsTerminal(os.Stdout)
+
 	if result.Stdout != "" {
-		if raw {
-			fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
+		if isTTY && !raw {
+			if pretty, ok := output.PrettyJSON(result.Stdout); ok {
+				fmt.Fprintln(cmd.OutOrStdout(), pretty)
+			} else {
+				fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
+			}
 		} else {
 			fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
 		}
@@ -119,8 +127,12 @@ func runRun(cmd *cobra.Command, args []string) error {
 		}
 
 		if !raw {
-			for k := range extracted {
-				fmt.Fprintf(cmd.ErrOrStderr(), "Extracted: %s\n", k)
+			if isTTY {
+				output.ExtractionTable(cmd.ErrOrStderr(), extracted)
+			} else {
+				for k := range extracted {
+					fmt.Fprintf(cmd.ErrOrStderr(), "Extracted: %s\n", k)
+				}
 			}
 		}
 	}

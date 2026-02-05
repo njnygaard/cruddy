@@ -2,9 +2,9 @@ package cmd
 
 import (
 	"fmt"
-	"strings"
 	"text/tabwriter"
 
+	"github.com/njnygaard/cruddy/internal/sensitive"
 	"github.com/njnygaard/cruddy/internal/variable"
 	"github.com/spf13/cobra"
 )
@@ -18,18 +18,6 @@ var varListCmd = &cobra.Command{
 func init() {
 	varListCmd.Flags().Bool("show-values", false, "Show variable values (sensitive values are masked by default)")
 	varCmd.AddCommand(varListCmd)
-}
-
-var sensitivePatterns = []string{"TOKEN", "SECRET", "PASSWORD", "KEY"}
-
-func isSensitive(name string) bool {
-	upper := strings.ToUpper(name)
-	for _, p := range sensitivePatterns {
-		if strings.Contains(upper, p) {
-			return true
-		}
-	}
-	return false
 }
 
 func runVarList(cmd *cobra.Command, args []string) error {
@@ -62,7 +50,7 @@ func runVarList(cmd *cobra.Command, args []string) error {
 			fmt.Fprintf(w, "%s\t%s\n", name, value)
 		} else {
 			display := "(set)"
-			if isSensitive(name) {
+			if sensitive.IsSensitive(name) {
 				display = "(set, sensitive)"
 			}
 			value, _ := variable.Get(cfg, envName, name)

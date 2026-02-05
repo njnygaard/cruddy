@@ -7,8 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
+
+	"github.com/njnygaard/cruddy/internal/sensitive"
 )
 
 // Result holds the output from script execution.
@@ -83,29 +84,15 @@ func buildEnv(vars map[string]string) []string {
 }
 
 func dryRun(scriptPath string, vars map[string]string) *Result {
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("Script: %s\n", scriptPath))
-	sb.WriteString("Environment variables:\n")
+	out := fmt.Sprintf("Script: %s\n", scriptPath)
+	out += "Environment variables:\n"
 
-	sensitivePatterns := []string{"TOKEN", "SECRET", "PASSWORD", "KEY"}
 	for k, v := range vars {
-		masked := false
-		upper := strings.ToUpper(k)
-		for _, p := range sensitivePatterns {
-			if strings.Contains(upper, p) {
-				masked = true
-				break
-			}
-		}
-		if masked {
-			sb.WriteString(fmt.Sprintf("  %s=****\n", k))
-		} else {
-			sb.WriteString(fmt.Sprintf("  %s=%s\n", k, v))
-		}
+		out += fmt.Sprintf("  %s=%s\n", k, sensitive.Mask(k, v))
 	}
 
 	return &Result{
-		Stdout:   sb.String(),
+		Stdout:   out,
 		ExitCode: 0,
 	}
 }
