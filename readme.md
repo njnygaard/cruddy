@@ -226,7 +226,7 @@ When you run `cruddy run auth/login --extract TOKEN=.data.token`:
 
 ## Config File
 
-Stored at `~/.config/cruddy/config.yaml` (or `$XDG_CONFIG_HOME/cruddy/config.yaml`). File permissions are `0600` since it may contain tokens and secrets.
+Stored at `~/.config/cruddy/config.yaml`. Override with `--config <path>`. File permissions are `0600` since it may contain tokens and secrets.
 
 ```yaml
 collection_path: /path/to/my-api-collection

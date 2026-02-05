@@ -43,11 +43,11 @@ func Path() (string, error) {
 		return override, nil
 	}
 
-	dir, err := os.UserConfigDir()
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("resolving config dir: %w", err)
+		return "", fmt.Errorf("resolving home dir: %w", err)
 	}
-	return filepath.Join(dir, "cruddy", "config.yaml"), nil
+	return filepath.Join(home, ".config", "cruddy", "config.yaml"), nil
 }
 
 // Dir returns the config directory.

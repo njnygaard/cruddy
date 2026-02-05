@@ -53,6 +53,10 @@ func Extract(jsonData string, extractions []Extraction) (map[string]string, erro
 			return nil, fmt.Errorf("extraction %q: %w", ext.Key, err)
 		}
 
+		if v == nil {
+			return nil, fmt.Errorf("extraction %q: query %s returned null", ext.Key, ext.Query)
+		}
+
 		results[ext.Key] = toString(v)
 	}
 
@@ -63,8 +67,6 @@ func toString(v any) string {
 	switch val := v.(type) {
 	case string:
 		return val
-	case nil:
-		return ""
 	default:
 		data, _ := json.Marshal(val)
 		return string(data)
