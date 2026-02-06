@@ -89,20 +89,21 @@ func runRun(cmd *cobra.Command, args []string) error {
 
 	isTTY := terminal.IsTerminal(os.Stdout)
 
-	if result.Stdout != "" {
-		if isTTY && !raw {
-			if pretty, ok := output.PrettyJSON(result.Stdout); ok {
-				fmt.Fprintln(cmd.OutOrStdout(), pretty)
-			} else {
-				fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
-			}
-		} else {
-			fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
-		}
-	}
-
 	if result.Stderr != "" {
 		fmt.Fprint(cmd.ErrOrStderr(), result.Stderr)
+	}
+
+	if isTTY && !raw {
+		if result.HTTP != nil {
+			output.ResponseSummary(cmd.ErrOrStderr(), result.HTTP.StatusCode, result.HTTP.TimeTotal, result.HTTP.SizeDownload)
+		}
+		if result.Stdout != "" {
+			fmt.Fprintln(cmd.OutOrStdout(), output.BodyPreview(result.Stdout, 20))
+		}
+	} else {
+		if result.Stdout != "" {
+			fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
+		}
 	}
 
 	if len(extractSpecs) > 0 && !dryRun {

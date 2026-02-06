@@ -7,16 +7,27 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/njnygaard/cruddy/internal/sensitive"
 )
+
+// HTTPMeta holds metadata captured from curl responses.
+type HTTPMeta struct {
+	StatusCode   int
+	TimeTotal    float64 // seconds
+	SizeDownload int64   // bytes
+	ContentType  string
+}
 
 // Result holds the output from script execution.
 type Result struct {
 	Stdout   string
 	Stderr   string
 	ExitCode int
+	HTTP     *HTTPMeta
 }
 
 // Options configures script execution.
@@ -45,9 +56,17 @@ func Run(opts Options) (*Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), opts.Timeout)
 	defer cancel()
 
+	bashEnvFile, err := createCurlWrapper()
+	if err != nil {
+		return nil, fmt.Errorf("creating curl wrapper: %w", err)
+	}
+	defer os.Remove(bashEnvFile)
+
 	cmd := exec.CommandContext(ctx, "bash", absScript)
 	cmd.Dir = filepath.Dir(absScript)
-	cmd.Env = buildEnv(opts.Env)
+	env := buildEnv(opts.Env)
+	env = append(env, "BASH_ENV="+bashEnvFile)
+	cmd.Env = env
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -59,6 +78,8 @@ func Run(opts Options) (*Result, error) {
 		Stdout: stdout.String(),
 		Stderr: stderr.String(),
 	}
+
+	parseHTTPMeta(result)
 
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {
@@ -81,6 +102,80 @@ func buildEnv(vars map[string]string) []string {
 		env = append(env, k+"="+v)
 	}
 	return env
+}
+
+const curlWrapperScript = `_cruddy_real_curl=$(command -v curl)
+curl() {
+    "$_cruddy_real_curl" "$@" -w '%{stderr}
+_CRUDDY_META_:%{http_code}	%{time_total}	%{size_download}	%{content_type}
+'
+}
+`
+
+const metaPrefix = "_CRUDDY_META_:"
+
+func createCurlWrapper() (string, error) {
+	f, err := os.CreateTemp("", "cruddy-bash-env-*.sh")
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.WriteString(curlWrapperScript); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return "", err
+	}
+	f.Close()
+	return f.Name(), nil
+}
+
+func parseHTTPMeta(result *Result) {
+	lines := strings.Split(result.Stderr, "\n")
+	var filtered []string
+	var meta *HTTPMeta
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, metaPrefix) {
+			parsed := parseMetaLine(line)
+			if parsed != nil {
+				meta = parsed
+			}
+		} else {
+			filtered = append(filtered, line)
+		}
+	}
+
+	result.Stderr = strings.Join(filtered, "\n")
+	result.HTTP = meta
+}
+
+func parseMetaLine(line string) *HTTPMeta {
+	data := strings.TrimPrefix(line, metaPrefix)
+	fields := strings.Split(data, "\t")
+	if len(fields) < 4 {
+		return nil
+	}
+
+	statusCode, err := strconv.Atoi(fields[0])
+	if err != nil {
+		return nil
+	}
+
+	timeTotal, err := strconv.ParseFloat(fields[1], 64)
+	if err != nil {
+		return nil
+	}
+
+	sizeDownload, err := strconv.ParseInt(fields[2], 10, 64)
+	if err != nil {
+		return nil
+	}
+
+	return &HTTPMeta{
+		StatusCode:   statusCode,
+		TimeTotal:    timeTotal,
+		SizeDownload: sizeDownload,
+		ContentType:  strings.TrimSpace(fields[3]),
+	}
 }
 
 func dryRun(scriptPath string, vars map[string]string) *Result {
