@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/njnygaard/cruddy/internal/config"
+	"github.com/njnygaard/cruddy/internal/terminal"
 	"github.com/spf13/cobra"
 )
 
@@ -45,6 +47,15 @@ func initConfig() {
 func loadConfig() (*config.Config, error) {
 	cfg, err := config.Load()
 	if err != nil {
+		if errors.Is(err, config.ErrNotFound) {
+			msg := "Error: no .cruddy.yaml found in current directory. Run 'cruddy init' to initialize this collection."
+			if terminal.IsTerminal(os.Stderr) {
+				fmt.Fprintf(os.Stderr, "\033[31m%s\033[0m\n", msg)
+			} else {
+				fmt.Fprintln(os.Stderr, msg)
+			}
+			os.Exit(1)
+		}
 		return nil, err
 	}
 	return cfg, nil

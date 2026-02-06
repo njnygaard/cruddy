@@ -10,7 +10,7 @@ import (
 var configSetCmd = &cobra.Command{
 	Use:   "set <key> <value>",
 	Short: "Set a configuration value",
-	Long:  `Set a top-level configuration value. Supported keys: collection_path, default_env.`,
+	Long:  `Set a top-level configuration value. Supported keys: default_env.`,
 	Args:  cobra.ExactArgs(2),
 	RunE:  runConfigSet,
 }
@@ -28,12 +28,10 @@ func runConfigSet(cmd *cobra.Command, args []string) error {
 	}
 
 	switch key {
-	case "collection_path":
-		cfg.CollectionPath = value
 	case "default_env":
 		cfg.DefaultEnv = value
 	default:
-		return fmt.Errorf("unknown config key: %s (supported: collection_path, default_env)", key)
+		return fmt.Errorf("unknown config key: %s (supported: default_env)", key)
 	}
 
 	if err := config.Save(cfg); err != nil {

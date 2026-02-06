@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,11 +10,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// ErrNotFound is returned by Load when .cruddy.yaml does not exist in the
+// current working directory (or overridden path).
+var ErrNotFound = errors.New("config file not found")
+
 // Config represents the top-level configuration.
 type Config struct {
-	CollectionPath string                 `yaml:"collection_path"`
-	DefaultEnv     string                 `yaml:"default_env"`
-	Environments   map[string]Environment `yaml:"environments"`
+	DefaultEnv   string                 `yaml:"default_env"`
+	Environments map[string]Environment `yaml:"environments"`
 }
 
 // Environment holds variables for a named environment.
@@ -43,15 +47,16 @@ func Path() (string, error) {
 		return override, nil
 	}
 
-	home, err := os.UserHomeDir()
+	cwd, err := os.Getwd()
 	if err != nil {
-		return "", fmt.Errorf("resolving home dir: %w", err)
+		return "", fmt.Errorf("resolving working directory: %w", err)
 	}
-	return filepath.Join(home, ".config", "cruddy", "config.yaml"), nil
+	return filepath.Join(cwd, ".cruddy.yaml"), nil
 }
 
-// Dir returns the config directory.
-func Dir() (string, error) {
+// CollectionDir returns the directory containing the config file (the
+// collection root).
+func CollectionDir() (string, error) {
 	p, err := Path()
 	if err != nil {
 		return "", err
@@ -59,7 +64,7 @@ func Dir() (string, error) {
 	return filepath.Dir(p), nil
 }
 
-// Load reads the config from disk. Returns a zero-value Config if the file
+// Load reads the config from disk. Returns ErrNotFound if the config file
 // does not exist.
 func Load() (*Config, error) {
 	p, err := Path()
@@ -70,9 +75,7 @@ func Load() (*Config, error) {
 	data, err := os.ReadFile(p)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return &Config{
-				Environments: make(map[string]Environment),
-			}, nil
+			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("reading config: %w", err)
 	}

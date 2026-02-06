@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/njnygaard/cruddy/internal/collection"
+	"github.com/njnygaard/cruddy/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -21,16 +22,17 @@ func init() {
 func runList(cmd *cobra.Command, args []string) error {
 	flat, _ := cmd.Flags().GetBool("flat")
 
-	cfg, err := loadConfig()
+	_, err := loadConfig()
 	if err != nil {
 		return err
 	}
 
-	if cfg.CollectionPath == "" {
-		return fmt.Errorf("no collection path configured (run 'cruddy init' first)")
+	collDir, err := config.CollectionDir()
+	if err != nil {
+		return err
 	}
 
-	root, err := collection.Walk(cfg.CollectionPath)
+	root, err := collection.Walk(collDir)
 	if err != nil {
 		return err
 	}
@@ -72,15 +74,17 @@ func printTree(cmd *cobra.Command, entries []*collection.Entry, prefix string) {
 
 // completionEndpoints returns endpoint paths for shell completion.
 func completionEndpoints() ([]string, cobra.ShellCompDirective) {
-	cfg, err := loadConfig()
+	_, err := config.Load()
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	if cfg.CollectionPath == "" {
+
+	collDir, err := config.CollectionDir()
+	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 
-	root, err := collection.Walk(cfg.CollectionPath)
+	root, err := collection.Walk(collDir)
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}

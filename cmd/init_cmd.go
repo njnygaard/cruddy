@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/njnygaard/cruddy/internal/config"
 	"github.com/spf13/cobra"
@@ -11,34 +10,18 @@ import (
 
 var initCmd = &cobra.Command{
 	Use:   "init",
-	Short: "Initialize cruddy configuration",
-	Long:  `Creates the config directory and a default config file with an initial environment.`,
+	Short: "Initialize a cruddy collection in the current directory",
+	Long:  `Creates a .cruddy.yaml config file in the current working directory with an initial environment.`,
 	RunE:  runInit,
 }
 
 func init() {
-	initCmd.Flags().StringP("collection", "c", "", "Collection directory path")
 	initCmd.Flags().String("env-name", "default", "Initial environment name")
-	_ = initCmd.MarkFlagRequired("collection")
 	rootCmd.AddCommand(initCmd)
 }
 
 func runInit(cmd *cobra.Command, args []string) error {
-	collectionPath, _ := cmd.Flags().GetString("collection")
 	envName, _ := cmd.Flags().GetString("env-name")
-
-	absPath, err := filepath.Abs(collectionPath)
-	if err != nil {
-		return fmt.Errorf("resolving collection path: %w", err)
-	}
-
-	info, err := os.Stat(absPath)
-	if err != nil {
-		return fmt.Errorf("collection path does not exist: %s", absPath)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("collection path is not a directory: %s", absPath)
-	}
 
 	cfgPath, err := config.Path()
 	if err != nil {
@@ -50,8 +33,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	}
 
 	cfg := &config.Config{
-		CollectionPath: absPath,
-		DefaultEnv:     envName,
+		DefaultEnv: envName,
 		Environments: map[string]config.Environment{
 			envName: {
 				Variables: make(map[string]string),
@@ -63,8 +45,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	fmt.Fprintf(cmd.OutOrStdout(), "Initialized cruddy config at %s\n", cfgPath)
-	fmt.Fprintf(cmd.OutOrStdout(), "  Collection: %s\n", absPath)
+	fmt.Fprintf(cmd.OutOrStdout(), "Initialized cruddy collection at %s\n", cfgPath)
 	fmt.Fprintf(cmd.OutOrStdout(), "  Environment: %s\n", envName)
 	return nil
 }

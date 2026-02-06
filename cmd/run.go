@@ -49,16 +49,17 @@ func runRun(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if cfg.CollectionPath == "" {
-		return fmt.Errorf("no collection path configured (run 'cruddy init' first)")
-	}
-
 	envName, err := activeEnv(cfg)
 	if err != nil {
 		return err
 	}
 
-	scriptPath, err := collection.ResolveScript(cfg.CollectionPath, endpoint)
+	collDir, err := config.CollectionDir()
+	if err != nil {
+		return err
+	}
+
+	scriptPath, err := collection.ResolveScript(collDir, endpoint)
 	if err != nil {
 		return err
 	}
