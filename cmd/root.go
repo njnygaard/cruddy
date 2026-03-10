@@ -48,7 +48,7 @@ func loadConfig() (*config.Config, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
-			msg := "Error: no .cruddy.yaml found in current directory. Run 'cruddy init' to initialize this collection."
+			msg := "Error: no .cruddy.yaml found in current or any parent directory. Run 'cruddy init' to initialize this collection."
 			if terminal.IsTerminal(os.Stderr) {
 				fmt.Fprintf(os.Stderr, "\033[31m%s\033[0m\n", msg)
 			} else {

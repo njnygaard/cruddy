@@ -37,7 +37,11 @@ func SetPathOverride(path string) {
 	cfgPathOverride = path
 }
 
-// Path returns the resolved config file path.
+const configFileName = ".cruddy.yaml"
+
+// Path returns the resolved config file path. It walks up from the current
+// working directory until it finds a .cruddy.yaml file, similar to how git
+// finds .git. Returns ErrNotFound if no config file exists in any ancestor.
 func Path() (string, error) {
 	mu.Lock()
 	override := cfgPathOverride
@@ -51,7 +55,19 @@ func Path() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving working directory: %w", err)
 	}
-	return filepath.Join(cwd, ".cruddy.yaml"), nil
+
+	dir := cwd
+	for {
+		candidate := filepath.Join(dir, configFileName)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", ErrNotFound
+		}
+		dir = parent
+	}
 }
 
 // CollectionDir returns the directory containing the config file (the
