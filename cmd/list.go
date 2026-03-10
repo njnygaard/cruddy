@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/njnygaard/cruddy/internal/collection"
 	"github.com/njnygaard/cruddy/internal/config"
@@ -40,16 +41,21 @@ func runList(cmd *cobra.Command, args []string) error {
 	if flat {
 		paths := collection.Flatten(root)
 		for _, p := range paths {
-			fmt.Fprintln(cmd.OutOrStdout(), p)
+			scriptFile := filepath.Join(collDir, p+".sh")
+			if collection.IsOrchestration(scriptFile) {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s [multi]\n", p)
+			} else {
+				fmt.Fprintln(cmd.OutOrStdout(), p)
+			}
 		}
 		return nil
 	}
 
-	printTree(cmd, root.Children, "")
+	printTree(cmd, root.Children, "", collDir)
 	return nil
 }
 
-func printTree(cmd *cobra.Command, entries []*collection.Entry, prefix string) {
+func printTree(cmd *cobra.Command, entries []*collection.Entry, prefix string, collDir string) {
 	for i, entry := range entries {
 		isLast := i == len(entries)-1
 		connector := "├── "
@@ -65,9 +71,14 @@ func printTree(cmd *cobra.Command, entries []*collection.Entry, prefix string) {
 			} else {
 				childPrefix += "│   "
 			}
-			printTree(cmd, entry.Children, childPrefix)
+			printTree(cmd, entry.Children, childPrefix, collDir)
 		} else {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s%s%s\n", prefix, connector, entry.Name)
+			label := entry.Name
+			scriptFile := filepath.Join(collDir, entry.Path+".sh")
+			if collection.IsOrchestration(scriptFile) {
+				label += " [multi]"
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%s%s%s\n", prefix, connector, label)
 		}
 	}
 }

@@ -33,6 +33,7 @@ func init() {
 	runCmd.Flags().StringSlice("extract", nil, "Extract value from JSON response (KEY=.jq.path, repeatable)")
 	runCmd.Flags().Bool("dry-run", false, "Show what would execute without running")
 	runCmd.Flags().Bool("raw", false, "Raw output, no formatting")
+	runCmd.Flags().BoolP("silent", "s", false, "Suppress body output (useful with --extract)")
 	runCmd.Flags().Duration("timeout", 30*time.Second, "Execution timeout")
 	rootCmd.AddCommand(runCmd)
 }
@@ -42,6 +43,7 @@ func runRun(cmd *cobra.Command, args []string) error {
 	extractSpecs, _ := cmd.Flags().GetStringSlice("extract")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	raw, _ := cmd.Flags().GetBool("raw")
+	silent, _ := cmd.Flags().GetBool("silent")
 	timeout, _ := cmd.Flags().GetDuration("timeout")
 
 	cfg, err := loadConfig()
@@ -94,14 +96,18 @@ func runRun(cmd *cobra.Command, args []string) error {
 	}
 
 	if isTTY && !raw {
-		if result.HTTP != nil {
+		if result.HTTP != nil && result.MetaCount <= 1 {
 			output.ResponseSummary(cmd.ErrOrStderr(), result.HTTP.StatusCode, result.HTTP.TimeTotal, result.HTTP.SizeDownload)
 		}
-		if result.Stdout != "" {
-			fmt.Fprintln(cmd.OutOrStdout(), output.BodyPreview(result.Stdout, 20))
+		if result.Stdout != "" && !silent {
+			if pretty, ok := output.PrettyJSON(result.Stdout); ok {
+				fmt.Fprintln(cmd.OutOrStdout(), pretty)
+			} else {
+				fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
+			}
 		}
 	} else {
-		if result.Stdout != "" {
+		if result.Stdout != "" && !silent {
 			fmt.Fprint(cmd.OutOrStdout(), result.Stdout)
 		}
 	}

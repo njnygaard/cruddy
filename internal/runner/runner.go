@@ -24,10 +24,11 @@ type HTTPMeta struct {
 
 // Result holds the output from script execution.
 type Result struct {
-	Stdout   string
-	Stderr   string
-	ExitCode int
-	HTTP     *HTTPMeta
+	Stdout    string
+	Stderr    string
+	ExitCode  int
+	HTTP      *HTTPMeta
+	MetaCount int
 }
 
 // Options configures script execution.
@@ -110,6 +111,7 @@ curl() {
 _CRUDDY_META_:%{http_code}	%{time_total}	%{size_download}	%{content_type}
 '
 }
+unset BASH_ENV
 `
 
 const metaPrefix = "_CRUDDY_META_:"
@@ -132,12 +134,14 @@ func parseHTTPMeta(result *Result) {
 	lines := strings.Split(result.Stderr, "\n")
 	var filtered []string
 	var meta *HTTPMeta
+	var metaCount int
 
 	for _, line := range lines {
 		if strings.HasPrefix(line, metaPrefix) {
 			parsed := parseMetaLine(line)
 			if parsed != nil {
 				meta = parsed
+				metaCount++
 			}
 		} else {
 			filtered = append(filtered, line)
@@ -146,6 +150,7 @@ func parseHTTPMeta(result *Result) {
 
 	result.Stderr = strings.Join(filtered, "\n")
 	result.HTTP = meta
+	result.MetaCount = metaCount
 }
 
 func parseMetaLine(line string) *HTTPMeta {

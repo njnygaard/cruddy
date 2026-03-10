@@ -1,6 +1,7 @@
 package collection
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -129,4 +130,22 @@ func ResolveScript(collectionRoot, endpoint string) (string, error) {
 	}
 
 	return absScript, nil
+}
+
+// IsOrchestration checks whether a script file contains "cruddy run" calls,
+// indicating it is a multi-step orchestration script rather than a single request.
+func IsOrchestration(scriptPath string) bool {
+	f, err := os.Open(scriptPath)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	for i := 0; scanner.Scan() && i < 50; i++ {
+		if strings.Contains(scanner.Text(), "cruddy run") {
+			return true
+		}
+	}
+	return false
 }

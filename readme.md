@@ -3,6 +3,8 @@
 A Go CLI tool that executes parameterized HTTP requests defined as shell scripts in a separate git-managed collection repository.
 Think Postman, but scripts are plain bash, variables live in named environments, and everything is transparent and debuggable.
 
+Scripts can be single curl calls or multi-step orchestration scripts that chain multiple `cruddy run` calls together for end-to-end test scenarios.
+
 ## Install
 
 ```bash
@@ -48,12 +50,17 @@ my-api-collection/
 │   ├── me.sh
 │   ├── get.sh
 │   └── create.sh
-└── orders/
-    ├── list.sh
-    └── get.sh
+├── orders/
+│   ├── list.sh
+│   └── get.sh
+└── BEND-842/
+    └── roundtrip/
+        └── get-put-get.sh
 ```
 
-Example `auth/login.sh`:
+### Single-Request Scripts
+
+A single curl call with environment variables:
 
 ```bash
 #!/usr/bin/env bash
@@ -62,12 +69,30 @@ curl -s -X POST "${BASE_URL}/auth/login" \
   -d '{"email": "'"${EMAIL}"'", "password": "'"${PASSWORD}"'"}'
 ```
 
+### Orchestration Scripts
+
+Multi-step test cases that chain `cruddy run` calls, loop over values, and compare results. These are self-contained — all values and steps needed to reproduce an issue are embedded in the script.
+
+```bash
+#!/usr/bin/env bash
+echo "=== Step 1: Get original ==="
+cruddy run snapshots/get --extract ORIGINAL=.data.name
+
+echo "=== Step 2: Update ==="
+cruddy run snapshots/put
+
+echo "=== Step 3: Verify roundtrip ==="
+cruddy run snapshots/get --extract UPDATED=.data.name
+```
+
+When running orchestration scripts, cruddy automatically detects multiple HTTP calls and suppresses the HTTP summary table (which would only show the last call's metadata). The full script output is shown verbatim.
+
 Scripts are referenced by path without the `.sh` extension:
 
 ```bash
 cruddy run auth/login
 cruddy run users/me
-cruddy run orders/list
+cruddy run BEND-842/roundtrip/get-put-get
 ```
 
 ## Commands
@@ -94,6 +119,7 @@ Execute an endpoint script with environment variables injected from the active e
 cruddy run auth/login
 cruddy run auth/login --extract TOKEN=.data.token
 cruddy run auth/login --extract TOKEN=.data.token --extract USER_ID=.data.user.id
+cruddy run auth/login --extract TOKEN=.data.token -s
 cruddy run health --dry-run
 cruddy run users/me --timeout 60s
 cruddy run users/me --raw
@@ -103,7 +129,8 @@ cruddy run users/me --raw
 |---|---|
 | `--extract` | Extract a value from the JSON response (`KEY=.jq.path`, repeatable) |
 | `--dry-run` | Show what would execute without running (masks sensitive values) |
-| `--raw` | Raw output, suppress extraction messages |
+| `--raw` | Raw output, no formatting |
+| `-s, --silent` | Suppress body output (useful with `--extract` when you only care about saving the value) |
 | `--timeout` | Execution timeout (default: `30s`) |
 
 The `--extract` flag uses full [jq](https://jqlang.github.io/jq/) expression syntax. Extracted values are saved to the active environment's variables and available to subsequent runs.
@@ -118,15 +145,21 @@ cruddy list
 ```
 ├── auth/
 │   └── login
+├── BEND-842/
+│   └── roundtrip/
+│       └── get-put-get [multi]
 ├── health
 └── users/
     └── me
 ```
 
+Orchestration scripts (those containing `cruddy run` calls) are annotated with `[multi]`.
+
 ```bash
 cruddy list --flat
 ```
 ```
+BEND-842/roundtrip/get-put-get [multi]
 auth/login
 health
 users/me
@@ -219,8 +252,8 @@ When you run `cruddy run auth/login --extract TOKEN=.data.token`:
 1. **Load config** — determine active environment (`--env` flag or `default_env`)
 2. **Resolve script** — `collection_path` + `auth/login` + `.sh`, verify it exists
 3. **Build env vars** — start with `os.Environ()`, overlay the environment's variables
-4. **Execute** — `bash <script>` with constructed env, working directory = script's parent
-5. **Output** — print stdout/stderr to terminal
+4. **Execute** — `bash <script>` with constructed env, working directory = script's parent. A `BASH_ENV` curl wrapper intercepts curl calls to capture HTTP metadata (status code, duration, size). The wrapper unsets `BASH_ENV` after sourcing to prevent leaking into child processes.
+5. **Output** — full stdout printed to terminal (pretty-printed JSON in TTY, raw otherwise). For single-request scripts, an HTTP summary table (status/duration/size) is shown on stderr. For orchestration scripts (multiple curl calls), the summary is suppressed since it would only reflect the last call.
 6. **Extract** — parse stdout as JSON, run gojq queries
 7. **Persist** — save extracted values to the active environment, write config to disk
 
@@ -253,6 +286,7 @@ environments:
 ## Design Decisions
 
 - **Executable bash scripts** as endpoints — runnable standalone, transparent, debuggable
+- **Orchestration scripts** — multi-step test cases that chain `cruddy run` calls, automatically detected and handled (no truncation, no misleading HTTP summary)
 - **Environment variables** for parameterization — standard shell behavior, no template engine
 - **Local path** to collection repo — user manages their own git clone
 - **Named environments** with separate variable sets — switch contexts with `--env` or `env switch`
